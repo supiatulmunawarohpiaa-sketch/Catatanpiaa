@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Catatanku - Aplikasi Notes Simple</title>
+    <!-- Tailwind CSS untuk styling yang cepat dan modern -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Lucide Icons untuk ikon yang cantik -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+        
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f8fafc;
+        }
+
+        .note-card {
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .note-card:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
+        }
+
+        /* Custom scrollbar */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f1f1;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 10px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+    </style>
+</head>
+<body class="min-h-screen pb-12">
+
+    <!-- Header Section -->
+    <header class="bg-white border-b sticky top-0 z-10">
+        <div class="max-w-5xl mx-auto px-4 py-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div class="flex items-center gap-2">
+                <div class="bg-indigo-600 p-2 rounded-lg text-white">
+                    <i data-lucide="sticky-note" class="w-6 h-6"></i>
+                </div>
+                <h1 class="text-2xl font-bold text-gray-800 tracking-tight">Catatanku</h1>
+            </div>
+            
+            <div class="relative flex-1 md:max-w-md">
+                <i data-lucide="search" class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400"></i>
+                <input type="text" id="searchInput" placeholder="Cari catatan..." 
+                    class="w-full pl-10 pr-4 py-2 border border-gray-200 rounded-full focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent bg-gray-50 transition-all">
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-5xl mx-auto px-4 mt-8">
+        <!-- Input Area -->
+        <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 mb-8">
+            <input type="text" id="noteTitle" placeholder="Judul catatan..." 
+                class="w-full text-xl font-semibold mb-3 focus:outline-none placeholder:text-gray-300">
+            <textarea id="noteContent" placeholder="Tulis sesuatu yang penting hari ini..." rows="3"
+                class="w-full resize-none focus:outline-none text-gray-600 placeholder:text-gray-300"></textarea>
+            
+            <div class="flex items-center justify-between mt-4 pt-4 border-t border-gray-50">
+                <div class="flex gap-2">
+                    <button id="colorPicker" class="p-2 hover:bg-gray-100 rounded-full text-gray-500 transition-colors" title="Warna">
+                        <i data-lucide="palette" class="w-5 h-5"></i>
+                    </button>
+                </div>
+                <button id="addNoteBtn" 
+                    class="bg-indigo-600 hover:bg-indigo-700 text-white px-6 py-2 rounded-xl font-medium transition-all flex items-center gap-2 active:scale-95 shadow-lg shadow-indigo-100">
+                    <i data-lucide="plus" class="w-4 h-4"></i>
+                    Simpan Catatan
+                </button>
+            </div>
+        </div>
+
+        <!-- Notes Grid -->
+        <div id="notesContainer" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            <!-- Notes will appear here -->
+        </div>
+
+        <!-- Empty State -->
+        <div id="emptyState" class="hidden flex flex-col items-center justify-center py-20 text-gray-400">
+            <i data-lucide="clipboard-list" class="w-16 h-16 mb-4 opacity-20"></i>
+            <p class="text-lg">Belum ada catatan. Ayo mulai menulis!</p>
+        </div>
+    </main>
+
+    <!-- Success Toast (Custom Message Box) -->
+    <div id="toast" class="fixed bottom-8 left-1/2 -translate-x-1/2 bg-gray-800 text-white px-6 py-3 rounded-full shadow-2xl flex items-center gap-3 transition-all duration-500 opacity-0 pointer-events-none translate-y-10 z-50">
+        <i data-lucide="check-circle" class="w-5 h-5 text-green-400"></i>
+        <span id="toastMessage">Berhasil disimpan</span>
+    </div>
+
+    <script>
+        // State Management
+        let notes = JSON.parse(localStorage.getItem('my_notes')) || [];
+        
+        // DOM Elements
+        const notesContainer = document.getElementById('notesContainer');
+        const emptyState = document.getElementById('emptyState');
+        const noteTitle = document.getElementById('noteTitle');
+        const noteContent = document.getElementById('noteContent');
+        const addNoteBtn = document.getElementById('addNoteBtn');
+        const searchInput = document.getElementById('searchInput');
+        const toast = document.getElementById('toast');
+        const toastMessage = document.getElementById('toastMessage');
+
+        // Initialize Icons
+        function refreshIcons() {
+            lucide.createIcons();
+        }
+
+        // Show Toast
+        function showToast(msg) {
+            toastMessage.textContent = msg;
+            toast.classList.remove('opacity-0', 'translate-y-10', 'pointer-events-none');
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-10', 'pointer-events-none');
+            }, 2500);
+        }
+
+        // Render Notes
+        function renderNotes(filter = '') {
+            notesContainer.innerHTML = '';
+            
+            const filteredNotes = notes.filter(note => 
+                note.title.toLowerCase().includes(filter.toLowerCase()) || 
+                note.content.toLowerCase().includes(filter.toLowerCase())
+            );
+
+            if (filteredNotes.length === 0) {
+                emptyState.classList.remove('hidden');
+            } else {
+                emptyState.classList.add('hidden');
+                
+                // Sort by date (newest first)
+                filteredNotes.sort((a, b) => b.id - a.id).forEach(note => {
+                    const date = new Date(note.id).toLocaleDateString('id-ID', {
+                        day: 'numeric',
+                        month: 'short',
+                        year: 'numeric'
+                    });
+
+                    const card = document.createElement('div');
+                    card.className = 'note-card bg-white p-6 rounded-2xl border border-gray-100 flex flex-col justify-between';
+                    card.innerHTML = `
+                        <div>
+                            <div class="flex justify-between items-start mb-3">
+                                <h3 class="font-bold text-gray-800 line-clamp-2">${note.title || 'Tanpa Judul'}</h3>
+                                <button onclick="deleteNote(${note.id})" class="text-gray-400 hover:text-red-500 transition-colors p-1">
+                                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                                </button>
+                            </div>
+                            <p class="text-gray-600 text-sm leading-relaxed mb-4 whitespace-pre-wrap">${note.content}</p>
+                        </div>
+                        <div class="flex items-center justify-between pt-4 mt-auto border-t border-gray-50 text-[10px] text-gray-400 font-medium uppercase tracking-wider">
+                            <span>${date}</span>
+                            <div class="flex gap-2">
+                                <button onclick="copyToClipboard('${note.content.replace(/'/g, "\\'")}')" class="hover:text-indigo-600">
+                                    <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                                </button>
+                            </div>
+                        </div>
+                    `;
+                    notesContainer.appendChild(card);
+                });
+            }
+            refreshIcons();
+        }
+
+        // Add Note
+        function addNote() {
+            const title = noteTitle.value.trim();
+            const content = noteContent.value.trim();
+
+            if (!content) {
+                showToast("Isi catatan tidak boleh kosong!");
+                return;
+            }
+
+            const newNote = {
+                id: Date.now(),
+                title: title,
+                content: content,
+                color: 'white'
+            };
+
+            notes.push(newNote);
+            saveData();
+            
+            // Reset fields
+            noteTitle.value = '';
+            noteContent.value = '';
+            
+            showToast("Catatan disimpan!");
+            renderNotes();
+        }
+
+        // Delete Note
+        window.deleteNote = function(id) {
+            notes = notes.filter(n => n.id !== id);
+            saveData();
+            renderNotes();
+            showToast("Catatan dihapus");
+        }
+
+        // Copy Note
+        window.copyToClipboard = function(text) {
+            const tempInput = document.createElement("textarea");
+            tempInput.value = text;
+            document.body.appendChild(tempInput);
+            tempInput.select();
+            document.execCommand("copy");
+            document.body.removeChild(tempInput);
+            showToast("Teks disalin ke clipboard!");
+        }
+
+        // Save to LocalStorage
+        function saveData() {
+            localStorage.setItem('my_notes', JSON.stringify(notes));
+        }
+
+        // Event Listeners
+        addNoteBtn.addEventListener('click', addNote);
+        
+        searchInput.addEventListener('input', (e) => {
+            renderNotes(e.target.value);
+        });
+
+        // Initial Render
+        window.onload = () => {
+            renderNotes();
+        };
+    </script>
+</body>
+</html>
